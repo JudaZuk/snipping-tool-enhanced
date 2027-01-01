@@ -52,3 +52,17 @@ func TestNormalize(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestEnhancedOCR(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.json")
+	os.WriteFile(p, []byte(`{"version":3,"textAutoCopy":true}`), 0o644) // file from before 1.7.4
+	if !Load(p).EnhancedOCR || !Default().EnhancedOCR {
+		t.Fatal("Enhanced OCR is on by default and for existing settings files")
+	}
+	s := Default()
+	s.EnhancedOCR = false
+	Save(p, s)
+	if Load(p).EnhancedOCR {
+		t.Fatal("turning it off must be kept")
+	}
+}

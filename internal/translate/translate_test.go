@@ -94,3 +94,23 @@ func TestEditorLanguageList(t *testing.T) {
 		}
 	}
 }
+
+// The cases are shared with the editor's JavaScript version (test/editor_test.py).
+func TestFixOCRPunctuation(t *testing.T) {
+	b, err := os.ReadFile("../../test/ocr_punctuation_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases [][2]string
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got := FixOCRPunctuation(c[0]); got != c[1] {
+			t.Errorf("%q: got %q, want %q", c[0], got, c[1])
+		}
+	}
+	if s, _ := Prepare("Betriebe. nicht"); s != "Betriebe, nicht" {
+		t.Fatal("online translation gets the fix")
+	}
+}

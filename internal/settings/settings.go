@@ -32,6 +32,7 @@ type Settings struct {
 	// Text Extractor
 	TextAutoCopy         bool `json:"textAutoCopy"`         // Automatically copy text
 	TextRemoveLineBreaks bool `json:"textRemoveLineBreaks"` // Remove line breaks
+	EnhancedOCR          bool `json:"enhancedOcr"`          // Enable Enhanced OCR: enlarge smoothly before recognizing text (new in 1.7.4)
 
 	// Screen recording
 	AutoSaveRecordings bool   `json:"autoSaveRecordings"` // Automatically save original screen recordings
@@ -69,6 +70,7 @@ func Default() Settings {
 		BorderColor:         "#000000",
 		BorderThickness:     1,
 		TextAutoCopy:        true,
+		EnhancedOCR:         true,
 		VisualSearch:        "bing",
 		TranslateProvider:   "bing",
 		TranslateMode:       "online",

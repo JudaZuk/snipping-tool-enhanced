@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	ver := "1.7.2"
+	ver := "1.7.4"
 	if len(os.Args) > 1 {
 		ver = os.Args[1]
 	}

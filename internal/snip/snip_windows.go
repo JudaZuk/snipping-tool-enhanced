@@ -126,7 +126,7 @@ func run(kind overlay.Kind, mode overlay.Mode, text bool, delay time.Duration, s
 		return Result{Outcome: overlay.Cancelled}
 	case overlay.TextSelected:
 		img := imaging.OpaqueToNRGBA(imaging.Crop(frame.Image, res.Rect))
-		r, err := ocr.Recognize(img)
+		r, err := ocr.Recognize(img, s.EnhancedOCR)
 		if err != nil {
 			return Result{Outcome: overlay.Cancelled, Err: err}
 		}

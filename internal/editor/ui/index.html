@@ -1213,6 +1213,19 @@ async function translateOnline(text) {
   } catch (e) { toast("Translate failed: " + esc(e), 8000); }
 }
 
+/* Text recognition often reads a comma as a full stop ("zu allem. was"). A
+   full stop after a word of four or more letters that is followed by a
+   lowercase word is turned back into a comma, because sentences start with a
+   capital letter. Known abbreviations ("inkl.", "Prof.") and words of three
+   letters or fewer ("z. B.", "ca.", "bl.a.") are left alone. The same rule
+   is in Go (translate.FixOCRPunctuation) for online translation. */
+const OCR_ABBREVIATIONS = new Set(["inkl","exkl","evtl","bspw","bzgl","zzgl","abzgl","allg","hrsg","jahrh","prof","dipl",
+  "incl","excl","resp","approx","sept","febr","mill","bzw","usw","etc","www","corp","dept","univ","vers","anm","tfn","ibid"]);
+function fixOcrPunctuation(text) {
+  return text.replace(/(\p{L}+)\.[ \t]*\n?[ \t]*(\p{Ll})/gu, (m, word, next) =>
+    ([...word].length < 4 || OCR_ABBREVIATIONS.has(word.toLowerCase())) ? m : word + ", " + next);
+}
+
 /* Text from a screenshot has a line break at the end of every line on
    screen. The translation engine treats each line as a sentence, so a
    sentence wrapped over two lines would be translated in broken halves.
@@ -1311,7 +1324,7 @@ async function translateDialog(text, info) {
     }
     status("Translating…");
     try {
-      const r = await trOffline(info, from, to, joinWrappedLines(src));
+      const r = await trOffline(info, from, to, joinWrappedLines(fixOcrPunctuation(src)));
       if (my !== run) return;
       $("trOut").value = r.text;
       status(`Translated offline in ${(r.ms / 1000).toFixed(1)} s · ${esc(langName(info, from))} → ${esc(langName(info, to))}${det.code && from === det.code && !det.reliable ? " · not the right language? Pick it above" : ""}`);
@@ -1766,6 +1779,7 @@ function showSettings() {
     <div class="set-sec">Text Extractor</div>
     ${toggleCard("textAutoCopy", "Automatically copy text", "Text found by Text Extractor is copied to the clipboard")}
     ${toggleCard("textRemoveLineBreaks", "Remove line breaks", "Join the lines of extracted text into one paragraph")}
+    ${toggleCard("enhancedOcr", "Enable Enhanced OCR", "Enlarge the image smoothly before text is recognized, for more accurate text. Only the copy used for recognition is enlarged")}
     <div class="set-sec">Screen recording</div>
     ${toggleCard("autoSaveRecordings", "Automatically save original screen recordings", "Original screen recordings are saved to the recordings folder")}
     <div class="card sub"><div class="txt"><div class="t">Screen recordings folder</div><div class="d">${esc(s.recordingsFolder || S.defaultVideoDir || "Videos\\Screen Recordings")}</div></div><button class="btn" id="setRecFolder">Change</button></div>
@@ -1872,7 +1886,7 @@ function hideSettings() { $("settings").classList.remove("show"); }
 async function start() {
   let data = null;
   try { data = await call("stLoad"); } catch (e) { /* preview outside the app */ }
-  data = data || { textDefaults: true, shortcuts: { snip: true, record: true, printScreen: true }, settings: { kind: "snip", textAutoCopy: true, textRemoveLineBreaks: false, autoSaveRecordings: false, recordMic: false, recordSystemAudio: true, recordingsFolder: "", autoCopyChanges: true, autoSaveScreenshots: true, askToSaveEdited: true, multipleWindows: false, borderEnabled: false, borderColor: "#000000", borderThickness: 1, openEditorAfterSnip: false, theme: "system", mode: "rectangle", delay: 0, saveFolder: "", visualSearch: "bing" }, printScreen: "ours", version: "preview" };
+  data = data || { textDefaults: true, shortcuts: { snip: true, record: true, printScreen: true }, settings: { kind: "snip", textAutoCopy: true, textRemoveLineBreaks: false, enhancedOcr: true, autoSaveRecordings: false, recordMic: false, recordSystemAudio: true, recordingsFolder: "", autoCopyChanges: true, autoSaveScreenshots: true, askToSaveEdited: true, multipleWindows: false, borderEnabled: false, borderColor: "#000000", borderThickness: 1, openEditorAfterSnip: false, theme: "system", mode: "rectangle", delay: 0, saveFolder: "", visualSearch: "bing" }, printScreen: "ours", version: "preview" };
   S.settings = data.settings; S.version = data.version; S.defaultDir = data.defaultDir; S.defaultVideoDir = data.defaultVideoDir;
   S.shortcuts = data.shortcuts;
   applyTheme(); updateMode(); updateToolIcons();

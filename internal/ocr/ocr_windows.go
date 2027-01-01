@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
 	"runtime"
 	"sync"
 	"time"
@@ -64,8 +63,9 @@ const (
 var ErrNoLanguage = errors.New("no text recognition (OCR) language is installed. Add one in Settings > Time & language > Language & region")
 
 type job struct {
-	img  image.Image
-	done chan jobResult
+	img      image.Image
+	enhanced bool
+	done     chan jobResult
 }
 
 type jobResult struct {
@@ -78,11 +78,13 @@ var (
 	jobs = make(chan job)
 )
 
-// Recognize finds the text in img. Calls are serialized on one worker thread
-// that keeps the OCR engine loaded.
-func Recognize(img image.Image) (Result, error) {
+// Recognize finds the text in img. With enhanced (Settings > Enable Enhanced
+// OCR) the image is enlarged smoothly before recognition; only that copy is
+// enlarged, and word boxes are returned in img's pixels. Calls are
+// serialized on one worker thread that keeps the OCR engine loaded.
+func Recognize(img image.Image, enhanced bool) (Result, error) {
 	once.Do(func() { go worker() })
-	j := job{img: img, done: make(chan jobResult, 1)}
+	j := job{img: img, enhanced: enhanced, done: make(chan jobResult, 1)}
 	jobs <- j
 	r := <-j.done
 	return r.res, r.err
@@ -102,7 +104,7 @@ func worker() {
 			j.done <- jobResult{err: initErr}
 			continue
 		}
-		res, err := recognize(engine, maxDim, j.img)
+		res, err := recognize(engine, maxDim, j.img, j.enhanced)
 		j.done <- jobResult{res: res, err: err}
 	}
 }
@@ -164,41 +166,25 @@ func createEngine() (*win.COM, uint32, error) {
 	return e, maxDim, nil
 }
 
-// prepare converts to BGRA and scales: small text is upscaled (the engine
-// works best with text at least ~10 px tall), large images are scaled down
-// to the engine's maximum size.
-func prepare(img image.Image, maxDim uint32) ([]byte, int, int, float64) {
+// prepare converts to BGRA at the size the engine reads best (see scaleFor).
+func prepare(img image.Image, maxDim uint32, enhanced bool) ([]byte, int, int, float64) {
 	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	k := 1.0
-	if mx := max(w, h); mx < 1600 {
-		k = 2
-	}
-	if lim := float64(maxDim); float64(max(w, h))*k > lim {
-		k = lim / float64(max(w, h))
-	}
-	ow, oh := max(1, int(float64(w)*k)), max(1, int(float64(h)*k))
-	src := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(src, src.Bounds(), image.White, image.Point{}, draw.Src) // transparent areas → white
-	draw.Draw(src, src.Bounds(), img, b.Min, draw.Over)
+	w := b.Dx()
+	src := resize(img, scaleFor(w, b.Dy(), maxDim, enhanced), enhanced)
+	ow, oh := src.Bounds().Dx(), src.Bounds().Dy()
 	out := make([]byte, ow*oh*4)
-	for y := 0; y < oh; y++ {
-		sy := min(h-1, int(float64(y)/k))
-		for x := 0; x < ow; x++ {
-			sx := min(w-1, int(float64(x)/k))
-			si, di := src.PixOffset(sx, sy), (y*ow+x)*4
-			out[di], out[di+1], out[di+2], out[di+3] = src.Pix[si+2], src.Pix[si+1], src.Pix[si], 255
-		}
+	for i := 0; i < len(out); i += 4 {
+		out[i], out[i+1], out[i+2], out[i+3] = src.Pix[i+2], src.Pix[i+1], src.Pix[i], 255
 	}
 	return out, ow, oh, float64(ow) / float64(w)
 }
 
-func recognize(engine *win.COM, maxDim uint32, img image.Image) (Result, error) {
+func recognize(engine *win.COM, maxDim uint32, img image.Image, enhanced bool) (Result, error) {
 	b := img.Bounds()
 	if b.Dx() < 4 || b.Dy() < 4 {
 		return Result{}, nil
 	}
-	px, w, h, k := prepare(img, maxDim)
+	px, w, h, k := prepare(img, maxDim, enhanced)
 
 	cb, err := factory("Windows.Security.Cryptography.CryptographicBuffer", &iidCryptographicBufferStatics)
 	if err != nil {

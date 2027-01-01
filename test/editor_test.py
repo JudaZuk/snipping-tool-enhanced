@@ -7,7 +7,7 @@ empty state, the markup tools, Draw & Hold, crop, undo, save and settings.
     pip install playwright && python -m playwright install chromium
     python test/editor_test.py [--shots DIR]
 """
-import base64, functools, http.server, json, pathlib, struct, sys, threading, zlib
+import base64, os, functools, http.server, json, pathlib, struct, sys, threading, zlib
 
 from playwright.sync_api import sync_playwright
 
@@ -25,7 +25,7 @@ def png(w, h):
 
 IMAGE = {"dataUrl": "data:image/png;base64," + base64.b64encode(png(560, 330)).decode(), "name": "Screenshot", "path": "C:\\x.png", "width": 560, "height": 330}
 SETTINGS = {"autoCopyChanges": True, "autoSaveScreenshots": True, "askToSaveEdited": True, "multipleWindows": False, "borderEnabled": False,
-            "borderColor": "#000000", "borderThickness": 1, "openEditorAfterSnip": False, "theme": "light", "mode": "rectangle", "delay": 0, "saveFolder": ""}
+            "borderColor": "#000000", "borderThickness": 1, "openEditorAfterSnip": False, "theme": "light", "mode": "rectangle", "delay": 0, "saveFolder": "", "enhancedOcr": True}
 
 STUB = """
 window.__calls = [];
@@ -402,6 +402,11 @@ def main():
         for src, want in cases:
             got = pg.evaluate("t => joinWrappedLines(t)", src)
             assert got == want, (src, got)
+        # OCR commas: same cases as Go's TestFixOCRPunctuation.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ocr_punctuation_cases.json"), encoding="utf-8") as f:
+            for src, want in json.load(f):
+                got = pg.evaluate("t => fixOcrPunctuation(t)", src)
+                assert got == want, (src, got)
 
         # Online/Offline default and offline languages.
         assert pg.input_value("#setTransMode") == "online"
@@ -437,6 +442,12 @@ def main():
             pg.screenshot(path=str(shots / "settings-translate.png"))
         pg.select_option("#setSearch", "google")
         assert pg.evaluate("S.settings.visualSearch") == "google"
+        # Enable Enhanced OCR: on by default, under Text Extractor, can be turned off.
+        ocr = pg.locator("input[data-key=enhancedOcr]")
+        assert ocr.is_checked() and pg.evaluate("S.settings.enhancedOcr") is True
+        assert "Enable Enhanced OCR" in pg.inner_text("#settings")
+        ocr.locator("xpath=..").click()
+        assert pg.evaluate("S.settings.enhancedOcr") is False
         if shots: pg.screenshot(path=str(shots / "settings.png"))
         pg.click("#setBack")
         pg.close()

@@ -312,7 +312,7 @@ func (e *editor) bind(initial *ImageInfo, initialVideo *VideoInfo) {
 		if err != nil {
 			return nil, err
 		}
-		return ocr.Recognize(img)
+		return ocr.Recognize(img, settings.Load(output.SettingsPath()).EnhancedOCR)
 	})
 	e.bindSync("stCopyText", func(t string) (err error) {
 		defer crash.Recover("copy text", &err)
