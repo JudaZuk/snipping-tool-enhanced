@@ -1213,6 +1213,32 @@ async function translateOnline(text) {
   } catch (e) { toast("Translate failed: " + esc(e), 8000); }
 }
 
+/* Text from a screenshot has a line break at the end of every line on
+   screen. The translation engine treats each line as a sentence, so a
+   sentence wrapped over two lines would be translated in broken halves.
+   This joins wrapped lines back into sentences and keeps what really is
+   separate: blank lines (paragraphs), list items, and short lines such as
+   labels or menu items. */
+function joinWrappedLines(text) {
+  const listItem = /^\s*([•·▪◦‣○●\-–—*]|\d{1,3}[.)]|[a-zA-Z][.)])\s+/;
+  const terminal = /[.!?:;。！？]["'”’)\]]*$/;
+  return text.replace(/\r\n?/g, "\n").split(/\n[ \t]*\n+/).map(par => {
+    const lines = par.split("\n").map(l => l.trim()).filter(l => l);
+    if (lines.length < 2) return lines.join("");
+    const longest = Math.max(...lines.map(l => l.length));
+    let out = lines[0];
+    for (let i = 1; i < lines.length; i++) {
+      const a = lines[i - 1], b = lines[i];
+      const long = longest >= 25 && a.length >= longest * 0.6;
+      const lower = /^[\p{Ll}\d(]/u.test(b);
+      let join = !listItem.test(b) && (long || /[,\-–]$/.test(a) || (!terminal.test(a) && lower));
+      if (join && /\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b)) { out = out.slice(0, -1) + b; continue; } // configu-/ration
+      out += (join ? " " : "\n") + b;
+    }
+    return out;
+  }).filter(p => p).join("\n\n");
+}
+
 /* ---- offline engine: a hidden frame served by the app's local server ---- */
 const TR = { frame: null, url: "", origin: "", ready: null, pending: new Map(), seq: 0, onProgress: null };
 function trEngine(url) {
@@ -1285,7 +1311,7 @@ async function translateDialog(text, info) {
     }
     status("Translating…");
     try {
-      const r = await trOffline(info, from, to, src);
+      const r = await trOffline(info, from, to, joinWrappedLines(src));
       if (my !== run) return;
       $("trOut").value = r.text;
       status(`Translated offline in ${(r.ms / 1000).toFixed(1)} s · ${esc(langName(info, from))} → ${esc(langName(info, to))}${det.code && from === det.code && !det.reliable ? " · not the right language? Pick it above" : ""}`);
@@ -1735,7 +1761,7 @@ function showSettings() {
     <div id="trLangs"></div>
     <div class="card sub"><div class="txt"><div class="t">Add a language</div><div class="d">From Mozilla's Firefox Translations models (MPL-2.0), downloaded once</div><div class="lang-status" id="trAddStatus"></div></div>
       <select id="trAdd" aria-label="Language to add"><option value="">Choose…</option></select><button class="btn" id="trAddBtn" disabled>Download</button></div>
-    <div class="card sub"><div class="txt"><div class="t">Install from file</div><div class="d">A .zip with language packs in the Marian/Bergamot format, e.g. from OPUS-MT or HPLT (see the README)</div></div>
+    <div class="card sub"><div class="txt"><div class="t">Install from file</div><div class="d">A .zip with language packs already in the Bergamot format, with a manifest.json (see the README)</div></div>
       <button class="btn" id="trFile">Install…</button></div>
     <div class="set-sec">Text Extractor</div>
     ${toggleCard("textAutoCopy", "Automatically copy text", "Text found by Text Extractor is copied to the clipboard")}

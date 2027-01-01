@@ -32,7 +32,7 @@ One executable: `SnippingToolEnhanced.exe`.
 | Text Extractor | Done: capture bar or app window button, select an area, its text is copied. Settings: *Automatically copy text*, *Remove line breaks* |
 | Text Actions | Done: select and copy text (Ctrl+A, Ctrl+C), *Copy all text*, *Copy as table* (tab-separated), *Quick redact* (email addresses, phone numbers), redact selected text (also via right-click), *Remove all redactions*. Uses the on-device Windows OCR engine |
 | Translate | Done: the *Translate* button in Text Actions (selected text, or all text), in the *Text found* dialog and on the Text Extractor notification. *Settings > Translate > Translate with* picks the default: **Online** (default) opens the text in Bing Translator or Google Translate in your browser (the text is sent there; at most 5,000 characters); **Offline** translates on this PC with installed language packs and the text never leaves the PC. Target: the Windows display language or a language you pick |
-| Offline translation | Preview: the open-source [Bergamot](https://github.com/browsermt/bergamot-translator) engine (Marian NMT) runs inside the app. Languages are added and removed in *Settings > Translate > Offline languages*: downloaded from Mozilla's Firefox Translations catalog (about 30–90 MB per language, to and from English), or installed from a zip (see [Language packs](#language-packs)). The source language is detected among the installed ones and can be changed in the *Translate* dialog; pairs without English go through English. If a language is missing, the dialog offers to download it or to translate online |
+| Offline translation | Preview: the open-source [Bergamot](https://github.com/browsermt/bergamot-translator) engine (Marian NMT) runs inside the app. Languages are added and removed in *Settings > Translate > Offline languages*: downloaded from Mozilla's Firefox Translations catalog (about 30–90 MB per language, to and from English), or installed from a zip of packs already in the Bergamot format (see [Language packs](#language-packs)). Text from screenshots has a line break on every screen line; lines that continue a sentence are joined before translating, while paragraphs, list items and short label lines stay separate. The source language is detected among the installed ones and can be changed in the *Translate* dialog; pairs without English go through English. If a language is missing, the dialog offers to download it or to translate online |
 | Playback window | Done: play, trim, Save as, GIF export (first 30 s, low or high quality, Export or Copy) |
 | Group Policy *Do not allow Snipping Tool to run* (`DisableSnippingTool`) | Honored |
 
@@ -42,14 +42,23 @@ Text recognition needs an OCR language. Most Windows 11 installs have one for th
 
 Offline translation uses language packs in the open Marian/Bergamot format, one folder per direction, always to or from English (`sv-en`, `en-sv`). They are stored in `%LOCALAPPDATA%\SnippingToolEnhanced\Translation`.
 
-*Add a language* downloads Mozilla's released models (MPL-2.0), checking each model against the SHA-256 in Mozilla's catalog. *Install from file* takes a `.zip` with one or more pack folders, so packs from [OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT) (University of Helsinki, CC-BY 4.0), [HPLT](https://hplt-project.org) or your own training can be used. Each folder holds the files and a `manifest.json`:
+*Add a language* downloads Mozilla's released models (MPL-2.0), checking each model against the SHA-256 in Mozilla's catalog.
+
+*Install from file* takes a `.zip` with one or more pack folders that are **already in the Bergamot format**: a model in Marian's binary format (usually quantized to 8 bits), a SentencePiece vocabulary, ideally a lexical shortlist, and a `manifest.json`. Such packs come from Mozilla's training pipeline ([mozilla/translations](https://github.com/mozilla/translations)), from a pack someone converted, or from your own training.
+
+Other open models are not ready-to-install packs:
+
+- [OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT) (University of Helsinki, Apache-2.0 / CC-BY 4.0) publishes research models in Marian's training format, listed per language pair in [OPUS-MT-train](https://github.com/Helsinki-NLP/OPUS-MT-train/tree/master/models). They have to be converted first (model to binary and quantized, vocabulary, shortlist) with Marian's tools; the app cannot install their zip files as they are.
+- [HPLT](https://github.com/hplt-project/bitextor-mt-models) publishes models packaged for TranslateLocally, for a set of languages paired with English. The app does not read that packaging yet.
+
+Each pack folder holds the files and a `manifest.json`:
 
 ```json
 {
   "v": 1,
   "from": "fi",
   "to": "en",
-  "source": "OPUS-MT (University of Helsinki)",
+  "source": "My converted model",
   "license": "CC-BY-4.0",
   "files": {
     "model": { "name": "model.bin", "sha256": "…" },

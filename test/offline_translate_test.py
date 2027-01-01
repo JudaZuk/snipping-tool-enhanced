@@ -77,6 +77,18 @@ window.stTranslate = (id, t) => { window.__online = t; setTimeout(() => window.s
         pg.wait_for_function("document.getElementById('trOut').value.includes('clipboard')")
         print("de→en:", repr(pg.input_value("#trOut")), "|", pg.inner_text("#trStatus"))
 
+        # A sentence wrapped over screen lines is translated whole, not in halves.
+        wrapped = "Die Einstellungen werden automatisch\r\ngespeichert, wenn Sie das Fenster\r\nschließen."
+        raw = pg.evaluate("t => trOffline(%s, 'de', 'en', t).then(r => r.text)" % json.dumps(info), wrapped)
+        pg.fill("#trSrc", wrapped)
+        pg.wait_for_function("document.getElementById('trOut').value.includes('window')")
+        joined = pg.input_value("#trOut")
+        print("wrapped, as is:", repr(raw))
+        print("wrapped, joined:", repr(joined))
+        assert "\n" not in joined and "saved" in joined and "close" in joined, joined
+        pg.fill("#trSrc", "Die Einstellungen werden automatisch gespeichert. Das Bild wird in die Zwischenablage kopiert.")
+        pg.wait_for_function("document.getElementById('trOut').value.includes('clipboard')")
+
         # Same language: nothing to do.
         pg.select_option("#trTo", "de")
         pg.wait_for_function("document.getElementById('trStatus').textContent.includes('already in German')")

@@ -388,6 +388,21 @@ def main():
         pg.select_option("#setTransProv", "google"); pg.select_option("#setTransTo", "sv")
         assert pg.evaluate("[S.settings.translateProvider, S.settings.translateTo]") == ["google", "sv"]
         assert pg.evaluate("document.querySelectorAll('#setTransTo option').length") == 39
+        # Wrapped screen lines are joined into sentences before offline translation.
+        cases = [
+            ("The settings are saved\r\nautomatically when you close\r\nthe window.", "The settings are saved automatically when you close the window."),
+            ("Die Einstellungen werden automatisch\ngespeichert, wenn Sie das Fenster\nschließen. Drücken Sie Druck, um einen\nScreenshot zu erstellen.",
+             "Die Einstellungen werden automatisch gespeichert, wenn Sie das Fenster schließen. Drücken Sie Druck, um einen Screenshot zu erstellen."),
+            ("File\nEdit\nView\nHelp", "File\nEdit\nView\nHelp"),                                   # menu labels stay apart
+            ("Steps:\n1. Open Settings\n2. Pick a language\n• Download it", "Steps:\n1. Open Settings\n2. Pick a language\n• Download it"),
+            ("First paragraph ends here.\n\nSecond one\nstarts here.", "First paragraph ends here.\n\nSecond one starts here."),
+            ("The configu-\nration is stored on this PC.", "The configuration is stored on this PC."),
+            ("Name: Anna\nPhone: 070 123", "Name: Anna\nPhone: 070 123"),                          # short label lines
+        ]
+        for src, want in cases:
+            got = pg.evaluate("t => joinWrappedLines(t)", src)
+            assert got == want, (src, got)
+
         # Online/Offline default and offline languages.
         assert pg.input_value("#setTransMode") == "online"
         pg.select_option("#setTransMode", "offline")
