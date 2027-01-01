@@ -32,7 +32,7 @@ type Settings struct {
 	// Text Extractor
 	TextAutoCopy         bool `json:"textAutoCopy"`         // Automatically copy text
 	TextRemoveLineBreaks bool `json:"textRemoveLineBreaks"` // Remove line breaks
-	EnhancedOCR          bool `json:"enhancedOcr"`          // Enable Enhanced OCR: enlarge smoothly before recognizing text (new in 1.7.4)
+	EnhancedOCR          bool `json:"enhancedOcr"`          // Enable Enhanced OCR: enlarge smoothly before recognizing text (new in 1.7.4; also fixes misread commas since 1.7.5)
 
 	// Screen recording
 	AutoSaveRecordings bool   `json:"autoSaveRecordings"` // Automatically save original screen recordings

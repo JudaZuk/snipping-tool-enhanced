@@ -13,7 +13,7 @@
  ],
  [
   "Det gäller alla företag.\nockså de små.",
-  "Det gäller alla företag, också de små."
+  "Det gäller alla företag,\nockså de små."
  ],
  [
   "The file was saved. the window closes.",
@@ -46,5 +46,17 @@
  [
   "Se t.ex. sidan och bl.a. detta",
   "Se t.ex. sidan och bl.a. detta"
+ ],
+ [
+  "Besuche www.example.com heute",
+  "Besuche www.example.com heute"
+ ],
+ [
+  "Datei readme.txt öffnen",
+  "Datei readme.txt öffnen"
+ ],
+ [
+  "Offen für alle Betriebe.\r\nnicht nur",
+  "Offen für alle Betriebe,\r\nnicht nur"
  ]
 ]

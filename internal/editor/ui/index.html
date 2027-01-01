@@ -1218,12 +1218,13 @@ async function translateOnline(text) {
    lowercase word is turned back into a comma, because sentences start with a
    capital letter. Known abbreviations ("inkl.", "Prof.") and words of three
    letters or fewer ("z. B.", "ca.", "bl.a.") are left alone. The same rule
-   is in Go (translate.FixOCRPunctuation) for online translation. */
+   is in Go (ocr.FixPunctuation), for online translation and for the
+   recognized text when Enable Enhanced OCR is on. */
 const OCR_ABBREVIATIONS = new Set(["inkl","exkl","evtl","bspw","bzgl","zzgl","abzgl","allg","hrsg","jahrh","prof","dipl",
   "incl","excl","resp","approx","sept","febr","mill","bzw","usw","etc","www","corp","dept","univ","vers","anm","tfn","ibid"]);
 function fixOcrPunctuation(text) {
-  return text.replace(/(\p{L}+)\.[ \t]*\n?[ \t]*(\p{Ll})/gu, (m, word, next) =>
-    ([...word].length < 4 || OCR_ABBREVIATIONS.has(word.toLowerCase())) ? m : word + ", " + next);
+  return text.replace(/(\p{L}+)\.((?:[ \t]*\r?\n|[ \t])[ \t]*)(\p{Ll})/gu, (m, word, sep, next) =>
+    ([...word].length < 4 || OCR_ABBREVIATIONS.has(word.toLowerCase())) ? m : word + "," + sep + next);
 }
 
 /* Text from a screenshot has a line break at the end of every line on
@@ -1779,7 +1780,7 @@ function showSettings() {
     <div class="set-sec">Text Extractor</div>
     ${toggleCard("textAutoCopy", "Automatically copy text", "Text found by Text Extractor is copied to the clipboard")}
     ${toggleCard("textRemoveLineBreaks", "Remove line breaks", "Join the lines of extracted text into one paragraph")}
-    ${toggleCard("enhancedOcr", "Enable Enhanced OCR", "Enlarge the image smoothly before text is recognized, for more accurate text. Only the copy used for recognition is enlarged")}
+    ${toggleCard("enhancedOcr", "Enable Enhanced OCR", "Enlarge the image smoothly before text is recognized, and turn full stops misread for commas back into commas. Only the copy used for recognition is enlarged")}
     <div class="set-sec">Screen recording</div>
     ${toggleCard("autoSaveRecordings", "Automatically save original screen recordings", "Original screen recordings are saved to the recordings folder")}
     <div class="card sub"><div class="txt"><div class="t">Screen recordings folder</div><div class="d">${esc(s.recordingsFolder || S.defaultVideoDir || "Videos\\Screen Recordings")}</div></div><button class="btn" id="setRecFolder">Change</button></div>

@@ -8,8 +8,9 @@ package translate
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
+
+	"snippingtoolenhanced/internal/ocr"
 )
 
 // Translator IDs (settings.TranslateProvider).
@@ -118,33 +119,9 @@ func code(id, lang string) string {
 	return lang
 }
 
-// abbreviations end in a full stop that is followed by lowercase text, so
-// FixOCRPunctuation leaves them alone (shorter words are never changed).
-var abbreviations = map[string]bool{
-	"inkl": true, "exkl": true, "evtl": true, "bspw": true, "bzgl": true, "zzgl": true, "abzgl": true, "allg": true,
-	"hrsg": true, "jahrh": true, "prof": true, "dipl": true, "incl": true, "excl": true, "resp": true, "approx": true,
-	"sept": true, "febr": true, "mill": true, "bzw": true, "usw": true, "etc": true, "www": true, "corp": true,
-	"dept": true, "univ": true, "vers": true, "anm": true, "tfn": true, "ibid": true,
-}
-
-var misreadComma = regexp.MustCompile(`(\p{L}+)\.[ \t]*\n?[ \t]*(\p{Ll})`)
-
 // FixOCRPunctuation turns full stops that text recognition misread for
-// commas back into commas: a full stop after a word of four or more letters,
-// followed by a lowercase word in the same paragraph ("zu allem. was" →
-// "zu allem, was"). Sentences start with a capital letter, so this is almost
-// always a misread comma; known abbreviations ("inkl.", "Prof.") and words
-// of three letters or fewer ("z. B.", "ca.", "bl.a.") are left alone.
-func FixOCRPunctuation(text string) string {
-	return misreadComma.ReplaceAllStringFunc(text, func(m string) string {
-		sub := misreadComma.FindStringSubmatch(m)
-		word, next := sub[1], sub[2]
-		if len([]rune(word)) < 4 || abbreviations[strings.ToLower(word)] {
-			return m
-		}
-		return word + ", " + next
-	})
-}
+// commas back into commas before translating (see ocr.FixPunctuation).
+func FixOCRPunctuation(text string) string { return ocr.FixPunctuation(text) }
 
 // MaxChars is the most text sent (Google Translate's limit per request).
 const MaxChars = 5000

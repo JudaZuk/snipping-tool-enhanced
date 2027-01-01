@@ -105,6 +105,9 @@ func worker() {
 			continue
 		}
 		res, err := recognize(engine, maxDim, j.img, j.enhanced)
+		if err == nil && j.enhanced {
+			res.FixPunctuation()
+		}
 		j.done <- jobResult{res: res, err: err}
 	}
 }

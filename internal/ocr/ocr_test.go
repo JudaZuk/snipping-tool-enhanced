@@ -5,6 +5,7 @@ package ocr
 import (
 	"image"
 	"image/color"
+	"strings"
 	"testing"
 )
 
@@ -68,5 +69,30 @@ func TestResize(t *testing.T) {
 	}
 	if same := resize(src, 1, true); same.Bounds().Dx() != 4 {
 		t.Fatal(same.Bounds())
+	}
+}
+
+func TestResultFixPunctuation(t *testing.T) {
+	r := Result{Lines: []Line{
+		{Text: "zu allem. was im", Words: []Word{{Text: "zu"}, {Text: "allem."}, {Text: "was"}, {Text: "im"}}},
+		{Text: "Offen für alle Betriebe.", Words: []Word{{Text: "Offen"}, {Text: "für"}, {Text: "alle"}, {Text: "Betriebe."}}},
+		{Text: "nicht nur z. B. inkl. mehr. Ende.", Words: []Word{{Text: "nicht"}, {Text: "nur"}, {Text: "z."}, {Text: "B."}, {Text: "inkl."}, {Text: "mehr."}, {Text: "Ende."}}},
+		{Text: "Neuer Satz (Herold-Kunden. und", Words: []Word{{Text: "Neuer"}, {Text: "Satz"}, {Text: "(Herold-Kunden."}, {Text: "und"}}},
+	}}
+	r.FixPunctuation()
+	want := []string{"zu allem, was im", "Offen für alle Betriebe,", "nicht nur z. B. inkl. mehr. Ende.", "Neuer Satz (Herold-Kunden, und"}
+	for i, l := range r.Lines {
+		if l.Text != want[i] {
+			t.Errorf("line %d: %q", i, l.Text)
+		}
+	}
+	var words []string
+	for _, l := range r.Lines {
+		for _, w := range l.Words {
+			words = append(words, w.Text)
+		}
+	}
+	if got := strings.Join(words, " "); got != "zu allem, was im Offen für alle Betriebe, nicht nur z. B. inkl. mehr. Ende. Neuer Satz (Herold-Kunden, und" {
+		t.Fatal(got)
 	}
 }
