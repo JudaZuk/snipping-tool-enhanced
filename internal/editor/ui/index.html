@@ -299,6 +299,7 @@ body.has-video #videoWrap { display: flex; }
       <span class="ta-status" id="taStatus"></span>
       <button id="taCopyAll" title="Copy all text (Ctrl+A, Ctrl+C)"><svg><use href="#i-copy"/></svg>Copy all text</button>
       <button id="taTable" title="Copy as table (tab-separated, for Excel or Word)">Copy as table</button>
+      <button id="taTranslate" title="Translate the selected text, or all text">Translate</button>
       <button id="taRedact" title="Black out email addresses and phone numbers">Quick redact</button><button id="taRedactMenu" class="chev-only" title="Quick redact options"><svg class="chev" style="width:12px;height:12px"><use href="#i-chev"/></svg></button>
       <button id="taRedactSel" title="Black out the selected text">Redact selection</button>
       <div class="sep"></div>
@@ -1167,14 +1168,30 @@ window.stReceive = async (res) => {
 /* ===================================================================== Text Extractor result and Text Actions (OCR) */
 function showExtractedText(t) {
   if (!t.text) { toast("No text found. Try a larger area or clearer text."); return; }
-  if (t.copied) { toast(`Text copied <a id="tView">View</a>`, 5000); const a = $("tView"); if (a) a.onclick = () => textDialog(t.text); return; }
+  if (t.copied) {
+    toast(`Text copied <a id="tView">View</a> · <a id="tTrans">Translate</a>`, 5000);
+    const a = $("tView"); if (a) a.onclick = () => textDialog(t.text);
+    const b = $("tTrans"); if (b) b.onclick = () => translateText(t.text);
+    return;
+  }
   textDialog(t.text);
 }
 async function textDialog(text) {
   $("dlgText").innerHTML = `<textarea id="dlgTA" style="width:100%;height:min(180px, 40vh);min-height:48px;resize:vertical;font:13px/1.45 var(--font);color:var(--text);background:var(--field);border:1px solid var(--btn-border);border-radius:4px;padding:8px"></textarea>`;
   $("dlgTA").value = text;
-  const r = await dialog("Text found", "", [["copy", "Copy", true], ["close", "Close"]], true);
+  const r = await dialog("Text found", "", [["copy", "Copy", true], ["translate", "Translate"], ["close", "Close"]], true);
   if (r === "copy") { await call("stCopyText", $("dlgTA").value); toast("Text copied"); }
+  if (r === "translate") translateText($("dlgTA").value);
+}
+/* Translate: opens the text in the web translator picked in settings. */
+const TRANSLATE_LANGS = [["ar", "Arabic"], ["bg", "Bulgarian"], ["zh-CN", "Chinese (Simplified)"], ["zh-TW", "Chinese (Traditional)"], ["hr", "Croatian"], ["cs", "Czech"], ["da", "Danish"], ["nl", "Dutch"], ["en", "English"], ["et", "Estonian"], ["fi", "Finnish"], ["fr", "French"], ["de", "German"], ["el", "Greek"], ["he", "Hebrew"], ["hi", "Hindi"], ["hu", "Hungarian"], ["is", "Icelandic"], ["id", "Indonesian"], ["it", "Italian"], ["ja", "Japanese"], ["ko", "Korean"], ["lv", "Latvian"], ["lt", "Lithuanian"], ["no", "Norwegian"], ["pl", "Polish"], ["pt", "Portuguese"], ["ro", "Romanian"], ["ru", "Russian"], ["sr", "Serbian"], ["sk", "Slovak"], ["sl", "Slovenian"], ["es", "Spanish"], ["sv", "Swedish"], ["th", "Thai"], ["tr", "Turkish"], ["uk", "Ukrainian"], ["vi", "Vietnamese"]];
+const translatorName = () => ({ google: "Google Translate" })[(S.settings || {}).translateProvider] || "Bing Translator";
+async function translateText(text) {
+  if (!text || !text.trim()) return;
+  try {
+    const r = await callAsync("stTranslate", text);
+    if (r && r.cut) toast(`The text is long: only the first ${r.max.toLocaleString()} characters were sent to ${esc(translatorName())}`, 7000);
+  } catch (e) { toast("Translate failed: " + esc(e), 8000); }
 }
 
 function exportBase() {
@@ -1213,7 +1230,7 @@ function endTextActions() {
 function taStatus(t) { $("taStatus").textContent = t; $("taStatus").style.display = t ? "" : "none"; }
 function updateTaButtons() {
   const has = S.ocr && S.ocr.words.length;
-  for (const id of ["taCopyAll", "taTable", "taRedact", "taRedactMenu"]) $(id).disabled = !has;
+  for (const id of ["taCopyAll", "taTable", "taTranslate", "taRedact", "taRedactMenu"]) $(id).disabled = !has;
   $("taRedactSel").disabled = !S.tsel;
 }
 function drawWords(c) {
@@ -1367,6 +1384,12 @@ $("btnTextActions").onclick = () => (S.textMode ? endTextActions() : startTextAc
 $("taClose").onclick = endTextActions;
 $("taCopyAll").onclick = async () => { if (!S.ocr) return; await call("stCopyText", wordsText(S.ocr.words)); toast("All text copied"); };
 $("taTable").onclick = copyTable;
+$("taTranslate").onclick = () => {
+  if (!S.ocr) return;
+  const idx = [...selectedIdx()].sort((a, b) => a - b);
+  translateText(wordsText(idx.length ? idx.map(i => S.ocr.words[i]) : S.ocr.words));
+};
+$("taTranslate").onmouseenter = () => { $("taTranslate").title = `Translate the selected text, or all text, with ${translatorName()}`; };
 $("taRedact").onclick = quickRedact;
 $("taRedactMenu").onclick = redactMenu;
 $("taRedactSel").onclick = redactSelection;
@@ -1580,6 +1603,11 @@ function showSettings() {
     <div class="set-sec">Visual Search</div>
     <div class="card"><div class="txt"><div class="t">Search engine</div><div class="d">Visual Search sends the snip to this search engine in your browser</div></div>
       <select id="setSearch">${[["bing","Bing"],["google","Google Lens"]].map(([v, l]) => `<option value="${v}" ${(s.visualSearch || "bing") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="set-sec">Translate</div>
+    <div class="card"><div class="txt"><div class="t">Translator</div><div class="d">Translate opens recognized text in this web translator in your browser</div></div>
+      <select id="setTransProv">${[["bing","Bing Translator"],["google","Google Translate"]].map(([v, l]) => `<option value="${v}" ${(s.translateProvider === "google" ? "google" : "bing") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="card"><div class="txt"><div class="t">Translate to</div><div class="d">The language of the translation</div></div>
+      <select id="setTransTo"><option value="" ${!s.translateTo ? "selected" : ""}>Windows display language</option>${TRANSLATE_LANGS.map(([v, l]) => `<option value="${v}" ${s.translateTo === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="set-sec">Text Extractor</div>
     ${toggleCard("textAutoCopy", "Automatically copy text", "Text found by Text Extractor is copied to the clipboard")}
     ${toggleCard("textRemoveLineBreaks", "Remove line breaks", "Join the lines of extracted text into one paragraph")}
@@ -1603,6 +1631,8 @@ function showSettings() {
   $("setBorderColor").onchange = (e) => { S.settings.borderColor = e.target.value; saveSettings(); };
   $("setBorderW").onchange = (e) => { S.settings.borderThickness = +e.target.value; saveSettings(); };
   $("setSearch").onchange = (e) => { S.settings.visualSearch = e.target.value; saveSettings(); };
+  $("setTransProv").onchange = (e) => { S.settings.translateProvider = e.target.value; saveSettings(); };
+  $("setTransTo").onchange = (e) => { S.settings.translateTo = e.target.value; saveSettings(); };
   $("settings").querySelectorAll("input[name=theme]").forEach(r => r.onchange = () => { S.settings.theme = r.value; saveSettings(); });
 }
 function shortcutCard(title, key, ok) {

@@ -31,6 +31,7 @@ One executable: `SnippingToolEnhanced.exe`.
 | Screen recording | Done: rectangle or window area, 3-second countdown, Start, Pause/Resume, Stop, Delete, microphone and system audio toggles. Output is MP4 (H.264/AAC, about 30 fps), saved to *Videos\Screen Recordings* |
 | Text Extractor | Done: capture bar or app window button, select an area, its text is copied. Settings: *Automatically copy text*, *Remove line breaks* |
 | Text Actions | Done: select and copy text (Ctrl+A, Ctrl+C), *Copy all text*, *Copy as table* (tab-separated), *Quick redact* (email addresses, phone numbers), redact selected text (also via right-click), *Remove all redactions*. Uses the on-device Windows OCR engine |
+| Translate | Done: the *Translate* button in Text Actions (selected text, or all text), in the *Text found* dialog and on the Text Extractor notification opens the text in a web translator in your default browser: Bing Translator (default) or Google Translate, into the Windows display language or a language you pick (Settings > Translate). The text is sent to that translator; at most 5,000 characters. Windows has no built-in translation service that apps can use, so translation is not on-device |
 | Playback window | Done: play, trim, Save as, GIF export (first 30 s, low or high quality, Export or Copy) |
 | Group Policy *Do not allow Snipping Tool to run* (`DisableSnippingTool`) | Honored |
 

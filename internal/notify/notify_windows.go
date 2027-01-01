@@ -22,9 +22,17 @@ import (
 const className = "SnippingToolEnhancedNotification"
 
 type popup struct {
-	hwnd    windows.HWND
-	dib     *win.DIB
-	onClick func()
+	hwnd     windows.HWND
+	dib      *win.DIB
+	onClick  func()
+	button   image.Rectangle // the action button, if any
+	onButton func()
+}
+
+// Action is an optional button on the notification (e.g. "Translate").
+type Action struct {
+	Label string
+	Do    func()
 }
 
 var (
@@ -45,6 +53,9 @@ var (
 			return 1
 		case win.WM_LBUTTONUP:
 			cb := p.onClick
+			if pt := image.Pt(int(int16(lp&0xffff)), int(int16(lp>>16&0xffff))); pt.In(p.button) {
+				cb = p.onButton
+			}
 			Close()
 			if cb != nil {
 				cb()
@@ -64,6 +75,12 @@ var (
 // Show displays a notification with a thumbnail. onClick runs when the user
 // selects it. Must be called on a thread with a message loop.
 func Show(thumb image.Image, title, body string, dark bool, onClick func()) {
+	ShowWithAction(thumb, title, body, dark, onClick, Action{})
+}
+
+// ShowWithAction is Show with a button (act.Label) that runs act.Do instead
+// of onClick.
+func ShowWithAction(thumb image.Image, title, body string, dark bool, onClick func(), act Action) {
 	Close()
 	_ = win.RegisterClassStyle(className, proc, win.IDC_HAND, 0, win.CS_DROPSHADOW)
 	scale := float64(win.SystemDPI()) / 96
@@ -96,9 +113,25 @@ func Show(thumb image.Image, title, body string, dark bool, onClick func()) {
 		scaleInto(img, image.Rect(ox, oy, ox+sw, oy+sh), thumb)
 	}
 	x := float64(tx + tw + px(16))
-	render.Text(img, "Snipping Tool Enhanced", x, float64(px(24)), float64(px(12)), th.TextMuted)
-	render.Text(img, title, x, float64(px(48)), float64(px(14)), th.Text)
-	render.Text(img, body, x, float64(px(70)), float64(px(12)), th.TextMuted)
+	var button image.Rectangle
+	bodyMax := float64(w) - x - float64(px(12))
+	if act.Label != "" {
+		fs := float64(px(12))
+		bw := int(render.MeasureText(act.Label, fs)) + px(24)
+		button = image.Rect(w-px(12)-bw, h-px(12)-px(28), w-px(12), h-px(12))
+		render.FillRoundRect(img, float64(button.Min.X), float64(button.Min.Y), float64(button.Dx()), float64(button.Dy()), float64(px(4)), th.Border)
+		render.FillRoundRect(img, float64(button.Min.X)+1, float64(button.Min.Y)+1, float64(button.Dx())-2, float64(button.Dy())-2, float64(px(4)), th.Card)
+		render.TextCentered(img, act.Label, float64(button.Min.X), float64(button.Min.Y), float64(button.Dx()), float64(button.Dy()), fs, th.Text)
+		// The body shares the bottom row with the button.
+		render.Text(img, "Snipping Tool Enhanced", x, float64(px(22)), float64(px(12)), th.TextMuted)
+		render.Text(img, title, x, float64(px(45)), float64(px(14)), th.Text)
+		cy := float64(button.Min.Y+button.Max.Y) / 2
+		render.Text(img, fit(body, float64(button.Min.X-px(8))-x, float64(px(12))), x, cy, float64(px(12)), th.TextMuted)
+	} else {
+		render.Text(img, "Snipping Tool Enhanced", x, float64(px(24)), float64(px(12)), th.TextMuted)
+		render.Text(img, title, x, float64(px(48)), float64(px(14)), th.Text)
+		render.Text(img, fit(body, bodyMax, float64(px(12))), x, float64(px(70)), float64(px(12)), th.TextMuted)
+	}
 
 	d, err := win.NewDIB(w, h)
 	if err != nil {
@@ -118,7 +151,7 @@ func Show(thumb image.Image, title, body string, dark bool, onClick func()) {
 		d.Close()
 		return
 	}
-	current = &popup{hwnd: hwnd, dib: d, onClick: onClick}
+	current = &popup{hwnd: hwnd, dib: d, onClick: onClick, button: button, onButton: act.Do}
 	win.RoundCorners(hwnd, false)
 	win.SetTopmost(hwnd, work.Right-int32(w)-int32(px(12)), work.Bottom-int32(h)-int32(px(12)), int32(w), int32(h), false)
 	win.SetTimer(hwnd, 1, 7000)
@@ -153,4 +186,16 @@ func scaleInto(dst *image.RGBA, r image.Rectangle, src image.Image) {
 			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = uint8(r2>>8), uint8(g>>8), uint8(b>>8), 255
 		}
 	}
+}
+
+// fit shortens s with "…" until it is at most width pixels wide.
+func fit(s string, width, size float64) string {
+	if render.MeasureText(s, size) <= width {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 1 && render.MeasureText(string(r)+"…", size) > width {
+		r = r[:len(r)-1]
+	}
+	return string(r) + "…"
 }

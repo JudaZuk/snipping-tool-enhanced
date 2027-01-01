@@ -50,6 +50,10 @@ type Settings struct {
 	QuickMarkup bool `json:"quickMarkup"`
 	// VisualSearch is the engine for Quick markup's Visual Search: "bing" or "google".
 	VisualSearch string `json:"visualSearch"`
+	// TranslateProvider is the web translator for Translate: "bing" or "google".
+	TranslateProvider string `json:"translateProvider"`
+	// TranslateTo is the language to translate into; "" is the Windows display language.
+	TranslateTo string `json:"translateTo"`
 }
 
 // Default returns the factory settings.
@@ -63,6 +67,7 @@ func Default() Settings {
 		BorderThickness:     1,
 		TextAutoCopy:        true,
 		VisualSearch:        "bing",
+		TranslateProvider:   "bing",
 		AutoSaveRecordings:  false, // like Windows 11: recordings are saved with Save
 		Version:             Version,
 		RecordMic:           false,

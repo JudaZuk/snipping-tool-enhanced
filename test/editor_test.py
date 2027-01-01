@@ -41,6 +41,7 @@ window.stSaveAs = asyncRec('stSaveAs', 'C:\\\\Pictures\\\\Screenshots\\\\a.png')
 window.stOpenFile = asyncRec('stOpenFile', null); window.stPickFolder = asyncRec('stPickFolder', 'D:\\\\Shots');
 window.stSaveVideo = asyncRec('stSaveVideo', (...a) => { window.__saveVideo = a; return 'C:\\\\Videos\\\\v.mp4'; });
 window.stShareImage = asyncRec('stShareImage', (u) => { window.__shareImage = u; return null; });
+window.stTranslate = asyncRec('stTranslate', (t) => { (window.__translate = window.__translate || []).push(t); return { cut: t.length > 5000, max: 5000 }; });
 window.stVisualSearch = asyncRec('stVisualSearch', (u) => { window.__search = u; return null; });
 window.stShareVideo = asyncRec('stShareVideo', (...a) => { window.__shareVideo = a; return null; });
 window.__gifFrames = 0;
@@ -315,6 +316,11 @@ def main():
         pg.wait_for_function("S.ocr && S.ocr.words.length === 10")
         assert pg.is_visible("#taBar")
         if shots: pg.screenshot(path=str(shots / "text-actions.png"), clip={"x": 0, "y": 0, "width": 1172, "height": 520})
+        assert not pg.is_disabled("#taTranslate")
+        pg.click("#taTranslate")
+        pg.wait_for_function("window.__translate && window.__translate.length === 1")
+        assert pg.evaluate("window.__translate[0]").startswith("Name Phone")
+        pg.evaluate("window.__translate = []")
         pg.click("#taCopyAll")
         assert pg.evaluate("window.__copied") == "Name Phone\r\nAnna +46 70 123 45 67\r\nMail anna@example.com"
         pg.click("#taTable")
@@ -324,6 +330,18 @@ def main():
         pg.mouse.move(*tc(60, 137)); pg.mouse.down(); pg.mouse.move(*tc(300, 137), steps=5); pg.mouse.up()
         pg.keyboard.press("Control+c")
         assert pg.evaluate("window.__copied") == "Anna +46 70 123", pg.evaluate("window.__copied")
+        # Translate sends the selection; with nothing selected, all text.
+        pg.click("#taTranslate")
+        pg.wait_for_function("window.__translate && window.__translate.length === 1")
+        assert pg.evaluate("window.__translate[0]") == "Anna +46 70 123"
+        # Text Extractor result: the Text found dialog has Translate too.
+        pg.evaluate("showExtractedText({ text: 'Hallo Welt' })")
+        pg.click("#dlgFoot button:has-text('Translate')")
+        pg.wait_for_function("window.__translate.length === 2")
+        assert pg.evaluate("window.__translate[1]") == "Hallo Welt"
+        pg.evaluate("showExtractedText({ text: 'Bonjour', copied: true })")
+        pg.click("#tTrans")
+        pg.wait_for_function("window.__translate.length === 3")
         n0 = pg.evaluate("S.objects.filter(o => o.type === 'redact').length")
         pg.click("#taRedact")
         assert pg.evaluate("S.objects.filter(o => o.type === 'redact').length") == n0 + 2
@@ -356,6 +374,15 @@ def main():
         assert pg.evaluate("S.settings.multipleWindows") is True
         # Visual Search engine: Bing by default, Google Lens can be picked.
         assert pg.input_value("#setSearch") == "bing"
+        # Translate: Bing Translator into the Windows display language by default.
+        assert pg.input_value("#setTransProv") == "bing" and pg.input_value("#setTransTo") == ""
+        assert pg.evaluate("document.querySelectorAll('#setTransProv option').length") == 2
+        pg.select_option("#setTransProv", "google"); pg.select_option("#setTransTo", "sv")
+        assert pg.evaluate("[S.settings.translateProvider, S.settings.translateTo]") == ["google", "sv"]
+        assert pg.evaluate("document.querySelectorAll('#setTransTo option').length") == 39
+        if shots:
+            pg.locator("#setTransProv").scroll_into_view_if_needed()
+            pg.screenshot(path=str(shots / "settings-translate.png"))
         pg.select_option("#setSearch", "google")
         assert pg.evaluate("S.settings.visualSearch") == "google"
         if shots: pg.screenshot(path=str(shots / "settings.png"))

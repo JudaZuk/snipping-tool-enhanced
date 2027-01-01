@@ -42,6 +42,7 @@ import (
 	"snippingtoolenhanced/internal/settings"
 	"snippingtoolenhanced/internal/share"
 	"snippingtoolenhanced/internal/snip"
+	"snippingtoolenhanced/internal/translate"
 	"snippingtoolenhanced/internal/visualsearch"
 	"snippingtoolenhanced/internal/win"
 )
@@ -378,6 +379,15 @@ func (e *editor) bind(initial *ImageInfo, initialVideo *VideoInfo) {
 		}
 		// The marked-up snip goes to the web search only: not copied or saved.
 		return nil, visualsearch.Open(settings.Load(output.SettingsPath()).VisualSearch, img)
+	})
+	e.bindAsync("stTranslate", func(a []json.RawMessage) (any, error) {
+		var text string
+		if len(a) > 0 {
+			_ = json.Unmarshal(a[0], &text)
+		}
+		s := settings.Load(output.SettingsPath())
+		cut, err := translate.Open(s.TranslateProvider, s.TranslateTo, text)
+		return map[string]any{"cut": cut, "max": translate.MaxChars}, err
 	})
 	e.bindAsync("stShareVideo", func(a []json.RawMessage) (any, error) {
 		var p string

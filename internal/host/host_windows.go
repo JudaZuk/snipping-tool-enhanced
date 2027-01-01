@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
+	"snippingtoolenhanced/internal/browser"
 	"snippingtoolenhanced/internal/clipboard"
 	"snippingtoolenhanced/internal/handoff"
 	"snippingtoolenhanced/internal/imaging"
@@ -29,6 +30,7 @@ import (
 	"snippingtoolenhanced/internal/settings"
 	"snippingtoolenhanced/internal/share"
 	"snippingtoolenhanced/internal/snip"
+	"snippingtoolenhanced/internal/translate"
 	"snippingtoolenhanced/internal/visualsearch"
 	"snippingtoolenhanced/internal/win"
 )
@@ -133,6 +135,7 @@ func Run() int {
 	}
 	defer windows.CloseHandle(m)
 	go visualsearch.Cleanup() // leftover search pages hold snips
+	go browser.Cleanup()
 	if err := win.RegisterClass(className, proc, win.IDC_ARROW, 0); err != nil {
 		return 10
 	}
@@ -257,11 +260,22 @@ func showText(res snip.Result, dark bool) {
 	case res.Text == "":
 		notify.Show(res.Image, "No text found", "Try a larger area or clearer text.", dark, nil)
 	case res.Copied:
-		notify.Show(res.Image, "Text copied", preview, dark, nil)
+		notify.ShowWithAction(res.Image, "Text copied", preview, dark, nil, translateAction(res.Text, dark))
 	default:
 		text := res.Text
-		notify.Show(res.Image, "Text found – select to copy", preview, dark, func() { _ = clipboard.SetText(text) })
+		notify.ShowWithAction(res.Image, "Text found – select to copy", preview, dark, func() { _ = clipboard.SetText(text) },
+			translateAction(text, dark))
 	}
+}
+
+// translateAction is the notification's Translate button.
+func translateAction(text string, dark bool) notify.Action {
+	return notify.Action{Label: "Translate", Do: func() {
+		s := settings.Load(output.SettingsPath())
+		if _, err := translate.Open(s.TranslateProvider, s.TranslateTo, text); err != nil {
+			notify.Show(nil, "Translate could not start", err.Error(), dark, nil)
+		}
+	}}
 }
 
 // openEditor shows path (image or recording) in the open editor window, or a new one.

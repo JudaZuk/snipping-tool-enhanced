@@ -8,14 +8,11 @@ import (
 	"fmt"
 	"image"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
-	"syscall"
 	"time"
 
+	"snippingtoolenhanced/internal/browser"
 	"snippingtoolenhanced/internal/output"
-	"snippingtoolenhanced/internal/win"
 )
 
 // Dir holds the temporary search pages (they contain the snip).
@@ -39,23 +36,5 @@ func Open(id string, img image.Image) error {
 	if err := os.WriteFile(p, Page(id, jpg), 0o600); err != nil {
 		return err
 	}
-	return openInBrowser(p)
-}
-
-// openInBrowser opens the page with the app that handles web links (the
-// default browser), not whatever is set to open .html files.
-func openInBrowser(path string) error {
-	u := fileURL(path)
-	cmd := win.AssocCommand("https")
-	exe, _ := splitCommand(cmd)
-	if exe != "" && strings.HasSuffix(strings.ToLower(exe), ".exe") {
-		line := fillCommand(cmd, u)
-		c := exec.Command(exe)
-		c.SysProcAttr = &syscall.SysProcAttr{CmdLine: line}
-		if err := c.Start(); err == nil {
-			go c.Wait()
-			return nil
-		}
-	}
-	return win.ShellOpen(u)
+	return browser.OpenFile(p)
 }
