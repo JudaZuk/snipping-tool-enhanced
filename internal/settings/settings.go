@@ -54,6 +54,9 @@ type Settings struct {
 	TranslateProvider string `json:"translateProvider"`
 	// TranslateTo is the language to translate into; "" is the Windows display language.
 	TranslateTo string `json:"translateTo"`
+	// TranslateMode is how Translate works by default: "online" (web
+	// translator in the browser) or "offline" (installed language packs).
+	TranslateMode string `json:"translateMode"`
 }
 
 // Default returns the factory settings.
@@ -68,6 +71,7 @@ func Default() Settings {
 		TextAutoCopy:        true,
 		VisualSearch:        "bing",
 		TranslateProvider:   "bing",
+		TranslateMode:       "online",
 		AutoSaveRecordings:  false, // like Windows 11: recordings are saved with Save
 		Version:             Version,
 		RecordMic:           false,

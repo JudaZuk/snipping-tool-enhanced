@@ -3,6 +3,7 @@ module snippingtoolenhanced
 go 1.23
 
 require (
+	github.com/abadojack/whatlanggo v1.0.1
 	github.com/tc-hib/winres v0.3.1
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 	golang.org/x/image v0.24.0

@@ -42,6 +42,14 @@ window.stOpenFile = asyncRec('stOpenFile', null); window.stPickFolder = asyncRec
 window.stSaveVideo = asyncRec('stSaveVideo', (...a) => { window.__saveVideo = a; return 'C:\\\\Videos\\\\v.mp4'; });
 window.stShareImage = asyncRec('stShareImage', (u) => { window.__shareImage = u; return null; });
 window.stTranslate = asyncRec('stTranslate', (t) => { (window.__translate = window.__translate || []).push(t); return { cut: t.length > 5000, max: 5000 }; });
+window.__trLangs = [{code: "sv", name: "Swedish", from: true, to: true, size: 66 << 20, source: "Mozilla (Firefox Translations)", license: "MPL-2.0"}];
+window.__trDamaged = [];
+window.stTrInfo = rec('stTrInfo', () => ({engineUrl: "http://127.0.0.1:1/t/tr/host.html", version: "1", languages: window.__trLangs, damaged: window.__trDamaged, target: "sv", targetName: "Swedish", mode: "online"}));
+window.stTrOpenFolder = rec('stTrOpenFolder', () => null);
+window.stTrRemove = rec('stTrRemove', (c) => { window.__trLangs = window.__trLangs.filter(l => l.code !== c); return null; });
+window.stTrCatalog = asyncRec('stTrCatalog', () => [{code: "fi", name: "Finnish", from: true, to: true, size: 60 << 20}, {code: "sv", name: "Swedish", from: true, to: true, size: 66 << 20}]);
+window.stTrDownload = asyncRec('stTrDownload', (c) => { window.trProgress(c, 10 << 20, 60 << 20); window.__trLangs.push({code: c, name: "Finnish", from: true, to: true, size: 60 << 20, source: "Mozilla (Firefox Translations)", license: "MPL-2.0"}); return null; });
+window.stTrInstallFile = asyncRec('stTrInstallFile', () => ["Icelandic → English"]);
 window.stVisualSearch = asyncRec('stVisualSearch', (u) => { window.__search = u; return null; });
 window.stShareVideo = asyncRec('stShareVideo', (...a) => { window.__shareVideo = a; return null; });
 window.__gifFrames = 0;
@@ -380,8 +388,37 @@ def main():
         pg.select_option("#setTransProv", "google"); pg.select_option("#setTransTo", "sv")
         assert pg.evaluate("[S.settings.translateProvider, S.settings.translateTo]") == ["google", "sv"]
         assert pg.evaluate("document.querySelectorAll('#setTransTo option').length") == 39
+        # Online/Offline default and offline languages.
+        assert pg.input_value("#setTransMode") == "online"
+        pg.select_option("#setTransMode", "offline")
+        assert pg.evaluate("S.settings.translateMode") == "offline"
+        pg.wait_for_function("document.getElementById('trLangs').textContent.includes('Swedish')")
+        assert "to and from English" in pg.inner_text("#trLangs") and "MPL-2.0" in pg.inner_text("#trLangs")
+        pg.focus("#trAdd")
+        pg.wait_for_function("document.querySelectorAll('#trAdd option').length === 2")  # Finnish (Swedish is installed)
+        pg.select_option("#trAdd", "fi")
+        pg.click("#trAddBtn")
+        pg.wait_for_function("document.getElementById('trLangs').textContent.includes('Finnish')")
+        assert "Finnish is installed" in pg.inner_text("#trAddStatus")
+        # "View installed language files" opens the folder.
+        assert pg.is_visible("#trFolderLink")
+        pg.click("#trFolderLink")
+        pg.wait_for_function("window.__calls.includes('stTrOpenFolder')")
+        pg.click("#trLangs [data-rm=sv]")
+        pg.wait_for_function("!document.getElementById('trLangs').textContent.includes('Swedish')")
+        # Files deleted in File Explorer: seen when the window gets focus again.
+        pg.evaluate("window.__trLangs = []; window.__trDamaged = [{code: 'fi', name: 'Finnish'}]; window.dispatchEvent(new Event('focus'))")
+        pg.wait_for_function("document.getElementById('trLangs').textContent.includes('Some files are missing')")
+        assert pg.is_visible("#trFolderLink")
+        pg.evaluate("window.__trDamaged = []; window.dispatchEvent(new Event('focus'))")
+        pg.wait_for_function("document.getElementById('trLangs').textContent.includes('No languages installed yet')")
+        assert not pg.is_visible("#trFolderLink")  # nothing installed: no link
+        pg.evaluate("window.__trLangs = [{code: 'fi', name: 'Finnish', from: true, to: true, size: 60 << 20, source: 'Mozilla (Firefox Translations)', license: 'MPL-2.0'}]; window.dispatchEvent(new Event('focus'))")
+        pg.wait_for_function("document.getElementById('trLangs').textContent.includes('Finnish')")
+        pg.click("#trFile")
+        pg.wait_for_function("document.getElementById('toast').textContent.includes('Icelandic')")
         if shots:
-            pg.locator("#setTransProv").scroll_into_view_if_needed()
+            pg.locator("#trFile").scroll_into_view_if_needed()
             pg.screenshot(path=str(shots / "settings-translate.png"))
         pg.select_option("#setSearch", "google")
         assert pg.evaluate("S.settings.visualSearch") == "google"

@@ -31,11 +31,39 @@ One executable: `SnippingToolEnhanced.exe`.
 | Screen recording | Done: rectangle or window area, 3-second countdown, Start, Pause/Resume, Stop, Delete, microphone and system audio toggles. Output is MP4 (H.264/AAC, about 30 fps), saved to *Videos\Screen Recordings* |
 | Text Extractor | Done: capture bar or app window button, select an area, its text is copied. Settings: *Automatically copy text*, *Remove line breaks* |
 | Text Actions | Done: select and copy text (Ctrl+A, Ctrl+C), *Copy all text*, *Copy as table* (tab-separated), *Quick redact* (email addresses, phone numbers), redact selected text (also via right-click), *Remove all redactions*. Uses the on-device Windows OCR engine |
-| Translate | Done: the *Translate* button in Text Actions (selected text, or all text), in the *Text found* dialog and on the Text Extractor notification opens the text in a web translator in your default browser: Bing Translator (default) or Google Translate, into the Windows display language or a language you pick (Settings > Translate). The text is sent to that translator; at most 5,000 characters. Windows has no built-in translation service that apps can use, so translation is not on-device |
+| Translate | Done: the *Translate* button in Text Actions (selected text, or all text), in the *Text found* dialog and on the Text Extractor notification. *Settings > Translate > Translate with* picks the default: **Online** (default) opens the text in Bing Translator or Google Translate in your browser (the text is sent there; at most 5,000 characters); **Offline** translates on this PC with installed language packs and the text never leaves the PC. Target: the Windows display language or a language you pick |
+| Offline translation | Preview: the open-source [Bergamot](https://github.com/browsermt/bergamot-translator) engine (Marian NMT) runs inside the app. Languages are added and removed in *Settings > Translate > Offline languages*: downloaded from Mozilla's Firefox Translations catalog (about 30–90 MB per language, to and from English), or installed from a zip (see [Language packs](#language-packs)). The source language is detected among the installed ones and can be changed in the *Translate* dialog; pairs without English go through English. If a language is missing, the dialog offers to download it or to translate online |
 | Playback window | Done: play, trim, Save as, GIF export (first 30 s, low or high quality, Export or Copy) |
 | Group Policy *Do not allow Snipping Tool to run* (`DisableSnippingTool`) | Honored |
 
 Text recognition needs an OCR language. Most Windows 11 installs have one for the display language; others can be added in *Settings > Time & language > Language & region*.
+
+## Language packs
+
+Offline translation uses language packs in the open Marian/Bergamot format, one folder per direction, always to or from English (`sv-en`, `en-sv`). They are stored in `%LOCALAPPDATA%\SnippingToolEnhanced\Translation`.
+
+*Add a language* downloads Mozilla's released models (MPL-2.0), checking each model against the SHA-256 in Mozilla's catalog. *Install from file* takes a `.zip` with one or more pack folders, so packs from [OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT) (University of Helsinki, CC-BY 4.0), [HPLT](https://hplt-project.org) or your own training can be used. Each folder holds the files and a `manifest.json`:
+
+```json
+{
+  "v": 1,
+  "from": "fi",
+  "to": "en",
+  "source": "OPUS-MT (University of Helsinki)",
+  "license": "CC-BY-4.0",
+  "files": {
+    "model": { "name": "model.bin", "sha256": "…" },
+    "lex":   { "name": "lex.bin" },
+    "vocab": { "name": "vocab.spm" }
+  },
+  "config": { "gemm-precision": "int8shiftAlphaAll" }
+}
+```
+
+- `files`: `model` (required), `vocab` or `srcvocab` + `trgvocab` (required), `lex` (shortlist, recommended). `size` and `sha256` are optional and checked when given.
+- `config`: Marian options passed to the engine, for example `gemm-precision` (`int8shiftAlphaAll` for Mozilla's quantized models, `float32` for unquantized models).
+- *Remove* in Settings deletes a language's folders. *View installed language files* (shown once a language is installed) opens the folder in File Explorer.
+- Files deleted by hand are noticed: a language with missing files is not used, and Settings shows it with *Some files are missing* so it can be removed or downloaded again.
 
 ## Keyboard shortcuts
 
@@ -75,6 +103,7 @@ The editor uses the Microsoft Edge WebView2 Runtime, which is included with Wind
 
 - `go test ./...` tests the capture, imaging, settings and rendering logic.
 - `python test/editor_test.py` drives the editor in headless Chromium. It needs `pip install playwright` and `python -m playwright install chromium`.
+- `python test/offline_translate_test.py <packs folder>` runs offline translation end to end in headless Chromium: the editor's Translate dialog, the Bergamot engine served by the app's Go code and real language packs (e.g. `de-en` and `en-de`).
 - `python test/visualsearch_test.py <folder>` checks that the Visual Search pages post the snip to Bing and Google Lens correctly (requests are intercepted, nothing is sent). The folder needs `bing.html`, `google.html` and `snip.jpg` made by `visualsearch.Page`.
 
 ## License

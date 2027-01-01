@@ -73,6 +73,7 @@ type loadResult struct {
 	Version         string            `json:"version"`
 	DefaultDir      string            `json:"defaultDir"`
 	DefaultVideoDir string            `json:"defaultVideoDir"`
+	Translate       string            `json:"translate,omitempty"` // text to translate (from the Text Extractor notification)
 }
 
 type snipResult struct {
@@ -82,6 +83,7 @@ type snipResult struct {
 	Text      *textInfo  `json:"text,omitempty"`
 	NewWindow bool       `json:"newWindow,omitempty"`
 	Notice    string     `json:"notice,omitempty"` // shown as a toast (Quick markup Copy / Save)
+	Translate string     `json:"translate,omitempty"`
 }
 
 type textInfo struct {
@@ -99,6 +101,8 @@ type editor struct {
 	hasImage  bool
 	snipping  bool
 	shortcuts func() Shortcuts
+	// initialText is text handed over to translate (Text Extractor notification).
+	initialText string
 }
 
 var ed *editor
@@ -166,6 +170,10 @@ func Run(path string, shortcuts func() Shortcuts) int {
 
 	var initial *ImageInfo
 	var initialVideo *VideoInfo
+	if path != "" && isTextHandover(path) {
+		e.initialText = readTextHandover(path)
+		path = ""
+	}
 	if path != "" {
 		var err error
 		if isVideo(path) {
@@ -219,10 +227,11 @@ func (e *editor) bindAsync(name string, f func(args []json.RawMessage) (any, err
 }
 
 func (e *editor) bind(initial *ImageInfo, initialVideo *VideoInfo) {
+	e.bindOffline()
 	e.bindSync("stLoad", func() loadResult {
 		e.hasImage = initial != nil || initialVideo != nil
 		return loadResult{Settings: e.s, Dark: snip.Dark(e.s), Shortcuts: e.shortcuts(), Image: initial, Video: initialVideo,
-			Version: Version, DefaultDir: output.DefaultScreenshotsFolder(), DefaultVideoDir: output.DefaultRecordingsFolder()}
+			Version: Version, DefaultDir: output.DefaultScreenshotsFolder(), DefaultVideoDir: output.DefaultRecordingsFolder(), Translate: e.initialText}
 	})
 	e.bindSync("stSaveSettings", func(raw string) (settings.Settings, error) {
 		s, err := settings.FromJSON([]byte(raw))
@@ -543,6 +552,13 @@ func (e *editor) listenHandoff() {
 		}
 		e.w.Dispatch(func() {
 			var res snipResult
+			if isTextHandover(p) {
+				res.Translate = readTextHandover(p)
+				b, _ := json.Marshal(res)
+				e.w.Eval("window.stReceive && stReceive(" + string(b) + ")")
+				win.BringToFront(e.hwnd)
+				return
+			}
 			if isVideo(p) {
 				v, err := loadVideo(p)
 				if err != nil {

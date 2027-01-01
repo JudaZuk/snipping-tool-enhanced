@@ -8,6 +8,7 @@ package host
 
 import (
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -272,6 +274,16 @@ func showText(res snip.Result, dark bool) {
 func translateAction(text string, dark bool) notify.Action {
 	return notify.Action{Label: "Translate", Do: func() {
 		s := settings.Load(output.SettingsPath())
+		if s.TranslateMode == "offline" {
+			// Offline translation runs in the editor: hand the text over.
+			dir := filepath.Join(output.DataDir(), "Translate")
+			_ = os.MkdirAll(dir, 0o700)
+			p := filepath.Join(dir, fmt.Sprintf("text-%d.sttext", time.Now().UnixNano()))
+			if err := os.WriteFile(p, []byte(text), 0o600); err == nil {
+				openEditor(p, s)
+				return
+			}
+		}
 		if _, err := translate.Open(s.TranslateProvider, s.TranslateTo, text); err != nil {
 			notify.Show(nil, "Translate could not start", err.Error(), dark, nil)
 		}

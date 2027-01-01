@@ -152,6 +152,13 @@ select { font: inherit; font-size: 13px; color: var(--text); background: var(--f
 #scrim.show { display: flex; }
 .dialog { display: flex; flex-direction: column; max-height: calc(100vh - 16px); width: 448px; max-width: calc(100% - 32px); background: var(--flyout); border: 1px solid var(--flyout-border); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
 .dialog .body { padding: 24px; overflow: auto; min-height: 0; flex: 1; }
+.dialog.wide { width: 660px; }
+.tr-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.tr-row select { min-width: 150px; }
+.tr-text { width: 100%; height: min(130px, 24vh); min-height: 48px; resize: vertical; font: 13px/1.45 var(--font); color: var(--text); background: var(--field); border: 1px solid var(--btn-border); border-radius: 4px; padding: 8px; }
+.tr-status { font-size: 12px; color: var(--muted); min-height: 18px; margin-top: 6px; line-height: 18px; }
+.tr-status a, .lang-status a { color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
+.lang-status { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .dialog .foot { flex: none; }
 .dialog h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0 0 12px; }
 .dialog .foot { display: flex; gap: 8px; padding: 24px; background: var(--bar); border-top: 1px solid var(--bar-border); }
@@ -1057,6 +1064,7 @@ function showResult(r) {
   if (r.text) showExtractedText(r.text);
   else if (r.color) toast(`Color <b>${esc(r.color)}</b> copied to clipboard`);
   else if (r.notice) toast(esc(r.notice));
+  else if (r.translate) translateText(r.translate);
   else if (r.video) showVideo(r.video);
   else if (r.image) showImage(r.image);
 }
@@ -1186,12 +1194,124 @@ async function textDialog(text) {
 /* Translate: opens the text in the web translator picked in settings. */
 const TRANSLATE_LANGS = [["ar", "Arabic"], ["bg", "Bulgarian"], ["zh-CN", "Chinese (Simplified)"], ["zh-TW", "Chinese (Traditional)"], ["hr", "Croatian"], ["cs", "Czech"], ["da", "Danish"], ["nl", "Dutch"], ["en", "English"], ["et", "Estonian"], ["fi", "Finnish"], ["fr", "French"], ["de", "German"], ["el", "Greek"], ["he", "Hebrew"], ["hi", "Hindi"], ["hu", "Hungarian"], ["is", "Icelandic"], ["id", "Indonesian"], ["it", "Italian"], ["ja", "Japanese"], ["ko", "Korean"], ["lv", "Latvian"], ["lt", "Lithuanian"], ["no", "Norwegian"], ["pl", "Polish"], ["pt", "Portuguese"], ["ro", "Romanian"], ["ru", "Russian"], ["sr", "Serbian"], ["sk", "Slovak"], ["sl", "Slovenian"], ["es", "Spanish"], ["sv", "Swedish"], ["th", "Thai"], ["tr", "Turkish"], ["uk", "Ukrainian"], ["vi", "Vietnamese"]];
 const translatorName = () => ({ google: "Google Translate" })[(S.settings || {}).translateProvider] || "Bing Translator";
+/* Translate: online (web translator in the browser) or offline (Bergamot
+   engine in a hidden frame with the installed language packs), as the
+   "Translate with" setting says. */
 async function translateText(text) {
+  if (!text || !text.trim()) return;
+  if ((S.settings || {}).translateMode !== "offline") return translateOnline(text);
+  let info;
+  try { info = await call("stTrInfo"); } catch (e) { toast("Offline translation is not available: " + esc(e), 8000); return; }
+  if (!info) return translateOnline(text);
+  translateDialog(text, info);
+}
+async function translateOnline(text) {
   if (!text || !text.trim()) return;
   try {
     const r = await callAsync("stTranslate", text);
     if (r && r.cut) toast(`The text is long: only the first ${r.max.toLocaleString()} characters were sent to ${esc(translatorName())}`, 7000);
   } catch (e) { toast("Translate failed: " + esc(e), 8000); }
+}
+
+/* ---- offline engine: a hidden frame served by the app's local server ---- */
+const TR = { frame: null, url: "", origin: "", ready: null, pending: new Map(), seq: 0, onProgress: null };
+function trEngine(url) {
+  if (TR.frame && TR.url === url) return TR.ready;
+  if (TR.frame) TR.frame.remove();
+  TR.url = url; TR.origin = new URL(url).origin;
+  TR.ready = new Promise((resolve, reject) => {
+    TR.readyResolve = resolve;
+    setTimeout(() => reject(new Error("the offline translator did not start")), 30000);
+  });
+  TR.frame = document.createElement("iframe");
+  TR.frame.style.display = "none"; TR.frame.setAttribute("aria-hidden", "true");
+  TR.frame.src = url;
+  document.body.appendChild(TR.frame);
+  return TR.ready;
+}
+window.addEventListener("message", (ev) => {
+  if (!TR.frame || ev.origin !== TR.origin || ev.source !== TR.frame.contentWindow) return;
+  const d = ev.data || {};
+  if (d.engineReady) { if (TR.readyResolve) TR.readyResolve(); return; }
+  const p = TR.pending.get(d.id); if (!p) return;
+  TR.pending.delete(d.id);
+  if (d.error) p.reject(new Error(d.error)); else p.resolve(d);
+});
+async function trOffline(info, from, to, text) {
+  await trEngine(info.engineUrl);
+  const id = ++TR.seq;
+  return new Promise((resolve, reject) => {
+    TR.pending.set(id, { resolve, reject });
+    TR.frame.contentWindow.postMessage({ id, from, to, text, version: info.version }, TR.origin);
+  });
+}
+window.trProgress = (code, done, total) => { if (TR.onProgress) TR.onProgress(code, done, total); };
+const mb = (n) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB";
+const langName = (info, code) => code === "en" ? "English" : ((info.languages.find(l => l.code === code) || {}).name || (code === info.target ? info.targetName : code));
+
+async function translateDialog(text, info) {
+  const det = (await call("stTrDetect", text)) || { code: "" };
+  const from0 = det.code || "en";
+  let to0 = info.target || "en";
+  if (to0 === from0) to0 = from0 === "en" ? ((info.languages.find(l => l.to) || {}).code || "en") : "en";
+  const opts = (codes, sel) => codes.map(c => `<option value="${esc(c)}" ${c === sel ? "selected" : ""}>${esc(langName(info, c))}</option>`).join("");
+  const fromCodes = () => ["en", ...info.languages.filter(l => l.from).map(l => l.code)];
+  const toCodes = () => { const c = ["en", ...info.languages.filter(l => l.to).map(l => l.code)]; if (info.target && !c.includes(info.target)) c.push(info.target); return c; };
+  $("dlgText").innerHTML = `<div class="tr-row"><select id="trFrom" aria-label="From">${opts(fromCodes(), from0)}</select><span>→</span><select id="trTo" aria-label="To">${opts(toCodes(), to0)}</select></div>
+    <textarea id="trSrc" class="tr-text" aria-label="Text"></textarea>
+    <textarea id="trOut" class="tr-text" style="margin-top:8px" readonly aria-label="Translation" placeholder="Translation"></textarea>
+    <div id="trStatus" class="tr-status" aria-live="polite"></div>`;
+  $("trSrc").value = text;
+  const status = (h) => { $("trStatus").innerHTML = h; };
+  let run = 0, timer = null;
+  const need = (from, to) => {
+    const has = (code, dir) => info.languages.some(l => l.code === code && l[dir]);
+    const missing = [];
+    if (from !== "en" && !has(from, "from")) missing.push(from);
+    if (to !== "en" && !has(to, "to")) missing.push(to);
+    return [...new Set(missing)];
+  };
+  async function translateNow() {
+    const my = ++run, from = $("trFrom").value, to = $("trTo").value, src = $("trSrc").value;
+    if (!src.trim()) { $("trOut").value = ""; status(""); return; }
+    if (from === to) { $("trOut").value = src; status(`The text is already in ${esc(langName(info, to))}.`); return; }
+    const missing = need(from, to);
+    if (missing.length) {
+      $("trOut").value = "";
+      const names = missing.map(c => esc(langName(info, c))).join(" and ");
+      status(`Offline translation needs ${names}, which ${missing.length > 1 ? "are" : "is"} not installed. <a id="trDl">Download ${names}</a> · or use <b>Translate online</b>.`);
+      $("trDl").onclick = () => downloadMissing(missing);
+      return;
+    }
+    status("Translating…");
+    try {
+      const r = await trOffline(info, from, to, src);
+      if (my !== run) return;
+      $("trOut").value = r.text;
+      status(`Translated offline in ${(r.ms / 1000).toFixed(1)} s · ${esc(langName(info, from))} → ${esc(langName(info, to))}${det.code && from === det.code && !det.reliable ? " · not the right language? Pick it above" : ""}`);
+    } catch (e) { if (my === run) status("Offline translation failed: " + esc(e.message || e)); }
+  }
+  async function downloadMissing(codes) {
+    for (const code of codes) {
+      TR.onProgress = (c, done, total) => status(`Downloading ${esc(langName(info, c))}… ${mb(done)}${total ? " of " + mb(total) : ""}`);
+      status(`Downloading ${esc(langName(info, code))}…`);
+      try { await callAsync("stTrDownload", code); } catch (e) { TR.onProgress = null; status("The download failed: " + esc(e)); return; }
+    }
+    TR.onProgress = null;
+    info = (await call("stTrInfo")) || info;
+    const f = $("trFrom").value, t = $("trTo").value;
+    $("trFrom").innerHTML = opts(fromCodes(), f); $("trTo").innerHTML = opts(toCodes(), t);
+    translateNow();
+  }
+  $("trFrom").onchange = translateNow; $("trTo").onchange = translateNow;
+  $("trSrc").oninput = () => { clearTimeout(timer); timer = setTimeout(translateNow, 600); };
+  document.querySelector("#scrim .dialog").classList.add("wide");
+  translateNow();
+  const r = await dialog("Translate", "", [["copy", "Copy translation", true], ["online", "Translate online"], ["close", "Close"]], true);
+  document.querySelector("#scrim .dialog").classList.remove("wide");
+  run++; TR.onProgress = null; clearTimeout(timer);
+  if (r === "copy" && $("trOut").value) { await call("stCopyText", $("trOut").value); toast("Translation copied"); }
+  if (r === "online") translateOnline($("trSrc").value);
 }
 
 function exportBase() {
@@ -1604,10 +1724,19 @@ function showSettings() {
     <div class="card"><div class="txt"><div class="t">Search engine</div><div class="d">Visual Search sends the snip to this search engine in your browser</div></div>
       <select id="setSearch">${[["bing","Bing"],["google","Google Lens"]].map(([v, l]) => `<option value="${v}" ${(s.visualSearch || "bing") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="set-sec">Translate</div>
+    <div class="card"><div class="txt"><div class="t">Translate with</div><div class="d">Online opens a web translator in your browser. Offline translates on this PC with the languages installed below; the text never leaves your PC</div></div>
+      <select id="setTransMode"><option value="online" ${s.translateMode !== "offline" ? "selected" : ""}>Online</option><option value="offline" ${s.translateMode === "offline" ? "selected" : ""}>Offline</option></select></div>
     <div class="card"><div class="txt"><div class="t">Translator</div><div class="d">Translate opens recognized text in this web translator in your browser</div></div>
       <select id="setTransProv">${[["bing","Bing Translator"],["google","Google Translate"]].map(([v, l]) => `<option value="${v}" ${(s.translateProvider === "google" ? "google" : "bing") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="card"><div class="txt"><div class="t">Translate to</div><div class="d">The language of the translation</div></div>
       <select id="setTransTo"><option value="" ${!s.translateTo ? "selected" : ""}>Windows display language</option>${TRANSLATE_LANGS.map(([v, l]) => `<option value="${v}" ${s.translateTo === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="card"><div class="txt"><div class="t">Offline languages</div><div class="d">Language packs for offline translation. Each language translates to and from English; other pairs go through English</div>
+      <div class="lang-status" id="trFolder" hidden><a id="trFolderLink" role="button" tabindex="0">View installed language files</a></div></div></div>
+    <div id="trLangs"></div>
+    <div class="card sub"><div class="txt"><div class="t">Add a language</div><div class="d">From Mozilla's Firefox Translations models (MPL-2.0), downloaded once</div><div class="lang-status" id="trAddStatus"></div></div>
+      <select id="trAdd" aria-label="Language to add"><option value="">Choose…</option></select><button class="btn" id="trAddBtn" disabled>Download</button></div>
+    <div class="card sub"><div class="txt"><div class="t">Install from file</div><div class="d">A .zip with language packs in the Marian/Bergamot format, e.g. from OPUS-MT or HPLT (see the README)</div></div>
+      <button class="btn" id="trFile">Install…</button></div>
     <div class="set-sec">Text Extractor</div>
     ${toggleCard("textAutoCopy", "Automatically copy text", "Text found by Text Extractor is copied to the clipboard")}
     ${toggleCard("textRemoveLineBreaks", "Remove line breaks", "Join the lines of extracted text into one paragraph")}
@@ -1633,11 +1762,83 @@ function showSettings() {
   $("setSearch").onchange = (e) => { S.settings.visualSearch = e.target.value; saveSettings(); };
   $("setTransProv").onchange = (e) => { S.settings.translateProvider = e.target.value; saveSettings(); };
   $("setTransTo").onchange = (e) => { S.settings.translateTo = e.target.value; saveSettings(); };
+  $("setTransMode").onchange = (e) => { S.settings.translateMode = e.target.value; saveSettings(); };
+  setupOfflineLanguages();
   $("settings").querySelectorAll("input[name=theme]").forEach(r => r.onchange = () => { S.settings.theme = r.value; saveSettings(); });
 }
 function shortcutCard(title, key, ok) {
   return `<div class="card"><div class="txt"><div class="t">${title}</div><div class="d">${ok ? "Works in any app, also when this window is closed" : "Used by another app, so it is not available"}</div></div>
     <div style="font-weight:600;white-space:nowrap">${WINKEY} + Alt + ${key}</div></div>`;
+}
+/* Settings > Translate > Offline languages */
+async function setupOfflineLanguages() {
+  const st = (h) => { const e = $("trAddStatus"); if (e) e.innerHTML = h; };
+  let catalog = null;
+  async function refresh() {
+    let info = null;
+    try { info = await call("stTrInfo"); } catch (e) { /* preview */ }
+    const langs = (info && info.languages) || [];
+    const damaged = ((info && info.damaged) || []).filter(d => !langs.some(l => l.code === d.code && l.from && l.to));
+    const box = $("trLangs"); if (!box) return;
+    // The folder link shows once there is something in it.
+    if ($("trFolder")) $("trFolder").hidden = !(langs.length || damaged.length);
+    const rows = langs.map(l => `<div class="card sub"><div class="txt"><div class="t">${esc(l.name)}</div>
+      <div class="d">${mb(l.size)} · ${l.from && l.to ? "to and from English" : l.from ? "into English only" : "from English only"} · ${esc(l.source || "")}${l.license ? " · " + esc(l.license) : ""}</div></div>
+      <button class="btn" data-rm="${esc(l.code)}">Remove</button></div>`)
+      .concat(damaged.filter(d => !langs.some(l => l.code === d.code)).map(d => `<div class="card sub"><div class="txt"><div class="t">${esc(d.name)}</div>
+      <div class="d">Some files are missing, so it can't be used. Remove it, or add it again to download it again.</div></div>
+      <button class="btn" data-rm="${esc(d.code)}">Remove</button></div>`));
+    box.innerHTML = rows.length ? rows.join("") : `<div class="card sub"><div class="txt"><div class="d">No languages installed yet.</div></div></div>`;
+    box.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+      const l = langs.concat(damaged).find(x => x.code === b.dataset.rm);
+      try { await call("stTrRemove", b.dataset.rm); toast(`${esc(l ? l.name : b.dataset.rm)} removed`); } catch (e) { toast("Could not remove it: " + esc(e), 8000); }
+      refresh(); fill();
+    });
+    return langs;
+  }
+  async function fill() {
+    const sel = $("trAdd"); if (!sel || !catalog) return;
+    const have = new Set(((await call("stTrInfo")) || { languages: [] }).languages.filter(l => l.from && l.to).map(l => l.code));
+    sel.innerHTML = `<option value="">Choose…</option>` + catalog.filter(l => !have.has(l.code))
+      .map(l => `<option value="${esc(l.code)}">${esc(l.name)} (${mb(l.size)})</option>`).join("");
+    $("trAddBtn").disabled = true;
+  }
+  async function loadCatalog() {
+    if (catalog) return;
+    st("Loading the language list…");
+    try { catalog = (await callAsync("stTrCatalog")) || []; st(""); await fill(); }
+    catch (e) { st("The language list could not be downloaded: " + esc(e)); }
+  }
+  $("trAdd").onfocus = loadCatalog; $("trAdd").onmousedown = loadCatalog;
+  $("trAdd").onchange = () => { $("trAddBtn").disabled = !$("trAdd").value; };
+  $("trAddBtn").onclick = async () => {
+    const code = $("trAdd").value; if (!code) return;
+    const name = $("trAdd").selectedOptions[0].textContent.replace(/ \(.*\)$/, "");
+    $("trAddBtn").disabled = true; $("trAdd").disabled = true;
+    TR.onProgress = (c, done, total) => st(`Downloading ${esc(name)}… ${mb(done)}${total ? " of " + mb(total) : ""}`);
+    st(`Downloading ${esc(name)}…`);
+    try { await callAsync("stTrDownload", code); st(`${esc(name)} is installed.`); }
+    catch (e) { st("The download failed: " + esc(e)); }
+    TR.onProgress = null; $("trAdd").disabled = false;
+    await refresh(); await fill();
+  };
+  const openFolder = async () => { try { await call("stTrOpenFolder"); } catch (e) { toast("The folder could not be opened: " + esc(e), 8000); } };
+  $("trFolderLink").onclick = openFolder;
+  $("trFolderLink").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFolder(); } };
+  // Files may be deleted in File Explorer: look again when the window comes back.
+  if (!window.__trFocusHook) {
+    window.__trFocusHook = true;
+    window.addEventListener("focus", () => { if ($("settings").classList.contains("show") && window.__trRefresh) window.__trRefresh(); });
+  }
+  window.__trRefresh = async () => { await refresh(); await fill(); };
+  $("trFile").onclick = async () => {
+    try {
+      const names = await callAsync("stTrInstallFile");
+      if (names && names.length) toast("Installed: " + esc(names.join(", ")), 6000);
+    } catch (e) { toast("The language packs could not be installed: " + esc(e), 9000); }
+    await refresh(); await fill();
+  };
+  refresh();
 }
 function hideSettings() { $("settings").classList.remove("show"); }
 
@@ -1651,6 +1852,7 @@ async function start() {
   applyTheme(); updateMode(); updateToolIcons();
   if (data.image) showImage(data.image);
   else if (data.video) showVideo(data.video);
+  if (data.translate) translateText(data.translate);
 }
 start();
 </script>

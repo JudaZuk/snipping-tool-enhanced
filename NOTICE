@@ -9,3 +9,12 @@ by Microsoft. "Windows" and "Snipping Tool" are trademarks of Microsoft.
 The Quick markup emoji are Microsoft's Fluent Emoji (Color style),
 https://github.com/microsoft/fluentui-emoji, used under the MIT License
 (see internal/emoji/png/LICENSE-fluentui-emoji.txt).
+
+Offline translation uses the Bergamot translator (@browsermt/bergamot-translator
+0.4.9, https://github.com/browsermt/bergamot-translator), built on Marian NMT,
+under the Mozilla Public License 2.0 (see
+internal/editor/ui/bergamot/LICENSE-MPL-2.0.txt), and whatlanggo
+(https://github.com/abadojack/whatlanggo, MIT License, see
+internal/langpack/LICENSE-whatlanggo.txt) for language detection.
+Language packs are not included; they are downloaded or installed by the user
+under their own licenses (Mozilla's Firefox Translations models: MPL-2.0).

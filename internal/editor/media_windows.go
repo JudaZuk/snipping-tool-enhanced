@@ -48,7 +48,8 @@ type mediaServer struct {
 
 var media = &mediaServer{files: map[string]string{}}
 
-func (m *mediaServer) url(path string) (string, error) {
+// start starts the server (once).
+func (m *mediaServer) start() error {
 	var err error
 	m.once.Do(func() {
 		b := make([]byte, 16)
@@ -63,7 +64,14 @@ func (m *mediaServer) url(path string) (string, error) {
 		go http.Serve(ln, http.HandlerFunc(m.serve))
 	})
 	if err != nil || m.base == "" {
-		return "", errors.New("could not start the media server")
+		return errors.New("could not start the media server")
+	}
+	return nil
+}
+
+func (m *mediaServer) url(path string) (string, error) {
+	if err := m.start(); err != nil {
+		return "", err
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
@@ -76,6 +84,10 @@ func (m *mediaServer) url(path string) (string, error) {
 
 func (m *mediaServer) serve(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if len(parts) >= 3 && parts[0] == m.token && parts[1] == "tr" {
+		m.serveTranslate(w, r, strings.Join(parts[2:], "/"))
+		return
+	}
 	if len(parts) != 2 || parts[0] != m.token {
 		http.NotFound(w, r)
 		return
